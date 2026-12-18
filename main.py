@@ -22,14 +22,21 @@ def good_morning(state: State, runtime: Runtime):
 
 def good_afternoon(state: State, runtime: Runtime):
     # items = runtime.store.search(("eduardo",))
+    # items = runtime.store.search(
+    #     ("eduardo",),
+    #     filter={"language": "Python"}
+    # )
     items = runtime.store.search(
         ("eduardo",),
-        filter={"language": "Python"}
+        query="What programming language does Eduardo prefer?",
+        limit=2
     )
+    print("RESULTS:", items, flush=True)
 
     for item in items:
         print(item.key)
         print(item.value)
+        print(item.score)
 
     return {"messages": " Good afternoon.", "a": 1, "b": 1}
 
