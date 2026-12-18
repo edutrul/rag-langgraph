@@ -24,7 +24,15 @@ def good_afternoon(state: State):
     return {"messages": " Good afternoon.", "a": 1, "b": 1}
 
 
-def good_evening(state: State):
+def good_evening(state: State, runtime: Runtime):
+    runtime.store.put(
+        ("eduardo",),
+        "preferences",
+        {
+            "framework": "LangGraph",
+            "language": "Python"
+        }
+    )
     return {"messages": " Good evening.", "a": 1, "b": 1}
 
 
