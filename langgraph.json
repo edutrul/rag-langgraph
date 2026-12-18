@@ -2,5 +2,12 @@
   "dependencies": ["."],
   "graphs": {
     "saludos": "./main.py:graph"
+  },
+  "store": {
+    "index": {
+      "embed": "./embeddings.py:embed_texts",
+      "dims": 384,
+      "fields": ["$"]
+    }
   }
 }
