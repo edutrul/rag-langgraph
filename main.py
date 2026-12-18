@@ -1,6 +1,7 @@
 import operator
 from typing import Annotated, TypedDict
 
+from langgraph.runtime import Runtime
 from langgraph.graph import END, START, StateGraph
 
 
@@ -10,8 +11,13 @@ class State(TypedDict):
     b: Annotated[int, operator.sub]
 
 
-def good_morning(state: State):
-    return {"messages": "Good morning.", "a": 1, "b": 1}
+def good_morning(state: State, runtime: Runtime):
+    profile = runtime.store.get(("eduardo",), "profile")
+    return {
+        "messages": f"Good morning, {profile.value['name']}.",
+        "a": 1,
+        "b": 1
+    }
 
 
 def good_afternoon(state: State):
