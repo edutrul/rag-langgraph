@@ -1,0 +1,36 @@
+import operator
+from typing import Annotated, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+
+class State(TypedDict):
+    messages: Annotated[str, operator.add]
+    a: Annotated[int, operator.add]
+    b: Annotated[int, operator.sub]
+
+
+def good_morning(state: State):
+    return {"messages": "Good morning.", "a": 1, "b": 1}
+
+
+def good_afternoon(state: State):
+    return {"messages": " Good afternoon.", "a": 1, "b": 1}
+
+
+def good_evening(state: State):
+    return {"messages": " Good evening.", "a": 1, "b": 1}
+
+
+builder = StateGraph(State)
+
+builder.add_node(good_morning)
+builder.add_node(good_afternoon)
+builder.add_node(good_evening)
+
+builder.add_edge(START, "good_morning")
+builder.add_edge("good_morning", "good_afternoon")
+builder.add_edge("good_afternoon", "good_evening")
+builder.add_edge("good_evening", END)
+
+graph = builder.compile()
