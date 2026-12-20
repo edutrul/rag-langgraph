@@ -21,3 +21,26 @@ def search_memory(query: str, runtime: ToolRuntime) -> list[dict]:
         }
         for item in items
     ]
+
+@tool
+def save_memory(key: str, value: dict,runtime: ToolRuntime) -> dict:
+    """Save or update persistent user information and long-term preferences."""
+
+    namespace = ("eduardo",)
+    existing = runtime.store.get(namespace, key)
+    updated_value = {
+        **(existing.value if existing else {}),
+        # The new value to be updated.
+        **value
+    }
+    runtime.store.put(
+        namespace,
+        key,
+        updated_value
+    )
+
+    return {
+        "status": "saved",
+        "key": key,
+        "value": updated_value
+    }
