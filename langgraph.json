@@ -1,7 +1,8 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "saludos": "./main.py:graph"
+    "saludos": "./main.py:graph",
+    "memory_agent": "./agent.py:graph"
   },
   "store": {
     "index": {
