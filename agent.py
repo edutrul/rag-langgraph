@@ -135,20 +135,27 @@ def route_after_tools(state: MessagesState) -> str:
 
     # Custom deterministic routing rule.
     if not last_user.content.startswith("/remember "):
+        print("save_memory without /remember -> agent")
         return "agent"
 
     # Deserialize the tool result.
     try:
         result = json.loads(last_message.content)
     except (TypeError, ValueError):
+        print("save_memory: invalid JSON -> agent")
         return "agent"
 
     # Successful memory operation.
     if isinstance(result, dict) and result.get("status") in (
         "saved", "unchanged"
     ):
+        print(f"save_memory: {result['status']} -> finalize")
         return "finalize"
 
+    if isinstance(result, dict) and result.get("status") == "not_saved":
+        print("save_memory: not_saved -> agent")
+    else:
+        print("save_memory: unexpected result -> agent")
     return "agent"
 
 
