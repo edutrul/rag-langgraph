@@ -3,11 +3,8 @@ from langgraph.prebuilt import ToolRuntime
 from pydantic import BaseModel, Field, ConfigDict
 
 
-class SaveMemoryArgs(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        arbitrary_types_allowed=True
-    )
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
     language: str | None = Field(
         default=None,
@@ -19,6 +16,9 @@ class SaveMemoryArgs(BaseModel):
         description="Preferred software framework."
     )
 
+
+class SaveMemoryArgs(Preferences):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     runtime: ToolRuntime
 
 
@@ -54,22 +54,10 @@ def save_memory(
     namespace = ("eduardo",)
     key = "preferences"
 
-    # INSTEAD OF DOING BELOW...
-    # @code...:
-    # updates = {}
-    #
-    # if language is not None:
-    #     updates["language"] = language
-    #
-    # if framework is not None:
-    #     updates["framework"] = framework
-    # We use below version much better to avoid any missing attribute with v is Not None.
-    updates = {
-        k: v for k, v in {
-            "language": language,
-            "framework": framework
-        }.items() if v is not None
-    }
+    updates = Preferences(
+        language=language,
+        framework=framework
+    ).model_dump(exclude_none=True)
 
     if not updates:
         return {"status": "not_saved"}
@@ -80,6 +68,13 @@ def save_memory(
         **(existing.value if existing else {}),
         **updates
     }
+
+    if existing and existing.value == updated_value:
+        return {
+            "status": "unchanged",
+            "key": key,
+            "value": existing.value
+        }
 
     runtime.store.put(namespace, key, updated_value)
 
