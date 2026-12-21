@@ -1,23 +1,30 @@
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
-from pydantic import BaseModel, Field
-from typing import Literal
+from pydantic import BaseModel, Field, ConfigDict
 
 
-class Preferences(BaseModel):
+class SaveMemoryArgs(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        arbitrary_types_allowed=True
+    )
+
     language: str | None = Field(
         default=None,
-        description="Preferred programming language"
+        description="Preferred programming language."
     )
 
     framework: str | None = Field(
         default=None,
-        description="Preferred software framework"
+        description="Preferred software framework."
     )
+
+    runtime: ToolRuntime
+
 
 @tool
 def search_memory(query: str, runtime: ToolRuntime) -> list[dict]:
-    """Search the user's long-term memory for relevant information."""
+    """Search the user's long-term memory."""
 
     items = runtime.store.search(
         ("eduardo",),
@@ -35,22 +42,36 @@ def search_memory(query: str, runtime: ToolRuntime) -> list[dict]:
         for item in items
     ]
 
-@tool
-def save_memory(key: Literal["preferences"], value: Preferences, runtime: ToolRuntime) -> dict:
+
+@tool(args_schema=SaveMemoryArgs)
+def save_memory(
+    runtime: ToolRuntime,
+    language: str | None = None,
+    framework: str | None = None
+) -> dict:
     """Save or update the user's long-term preferences."""
 
     namespace = ("eduardo",)
+    key = "preferences"
+
+    updates = {
+        k: v for k, v in {
+            "language": language,
+            "framework": framework
+        }.items() if v is not None
+    }
+
+    if not updates:
+        return {"status": "not_saved"}
+
     existing = runtime.store.get(namespace, key)
+
     updated_value = {
         **(existing.value if existing else {}),
-        # The new value to be updated.
-        **value.model_dump(exclude_none=True)
+        **updates
     }
-    runtime.store.put(
-        namespace,
-        key,
-        updated_value
-    )
+
+    runtime.store.put(namespace, key, updated_value)
 
     return {
         "status": "saved",
