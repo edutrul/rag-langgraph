@@ -19,6 +19,7 @@ class Preferences(BaseModel):
 
 class SaveMemoryArgs(Preferences):
     model_config = ConfigDict(arbitrary_types_allowed=True)
+
     runtime: ToolRuntime
 
 
@@ -54,21 +55,28 @@ def save_memory(
     namespace = ("eduardo",)
     key = "preferences"
 
+    # Serialize only non-null preferences.
     updates = Preferences(
         language=language,
         framework=framework
     ).model_dump(exclude_none=True)
 
+    # Guardrail: prevent empty updates.
     if not updates:
-        return {"status": "not_saved"}
+        return {
+            "status": "not_saved",
+            "reason": "No preferences provided."
+        }
 
     existing = runtime.store.get(namespace, key)
 
+    # Partial update.
     updated_value = {
         **(existing.value if existing else {}),
         **updates
     }
 
+    # Idempotency: prevent redundant writes.
     if existing and existing.value == updated_value:
         return {
             "status": "unchanged",

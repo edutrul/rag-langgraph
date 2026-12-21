@@ -1,5 +1,19 @@
-from langchain_core.messages import SystemMessage
-from langgraph.graph import MessagesState, StateGraph, START, END
+import json
+
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage
+)
+
+from langgraph.graph import (
+    StateGraph,
+    MessagesState,
+    START,
+    END
+)
+
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from llm import llm_with_tools, tools
@@ -10,11 +24,11 @@ You are a personalized AI assistant.
 
 ## Memory Retrieval
 
-Before answering, identify whether the request
-involves choices the user has not specified.
+Before answering, identify whether the request involves
+choices the user has not explicitly specified.
 
 If a choice depends on the user's preferences,
-call search_memory unless the relevant information
+call search_memory unless the relevant preference
 is already available in the conversation.
 
 Examples:
@@ -23,81 +37,174 @@ Examples:
 
 Use only relevant memories.
 Prioritize explicit user instructions.
-Avoid unnecessary or repeated searches.
+Avoid redundant memory searches.
 
 ## Memory Writing
 
-Use save_memory when the user explicitly expresses
-a long-term preference or asks you to remember it.
+When the user explicitly expresses a long-term
+preference, call save_memory.
 
 Supported preferences:
 - language: preferred programming language.
 - framework: preferred software framework.
 
 Use the exact argument names defined by the tool.
-Include only the preferences being updated.
-Do not invent additional attributes.
+Only include the preferences being updated.
 
 Examples:
 - "From now on, I prefer Python."
-  Call save_memory with language="Python".
+  Save language="Python".
 
 - "Remember that I prefer Django."
-  Call save_memory with framework="Django".
+  Save framework="Django".
 
 - "Use JavaScript for this example."
-  Follow the instruction without saving it.
+  Do not save this temporary instruction.
 
-Do not persist temporary instructions.
+## Custom Commands
 
-If the requested preference is ambiguous,
-ask the user for clarification.
+The /remember command indicates a request
+to save a supported long-term preference.
+
+Example:
+- "/remember My favorite language is Rust."
+  Call save_memory with language="Rust".
+
+If the preference is ambiguous, ask for clarification.
 
 ## Tool Execution
 
 Never repeat a successful tool call with identical
 arguments within the same turn.
 
-If a tool returns a validation error,
-review the schema and correct the arguments.
+If validation fails, review the tool schema
+and correct the arguments.
 
-## Memory Results
-
-- saved: confirm the stored preferences.
-- unchanged: explain that the preference was
-  already stored.
-- not_saved: do not claim that anything was saved.
-
-After a successful memory operation, complete
-any remaining user requests.
-
-Never claim that information was saved unless
-the tool result supports that claim.
+Only confirm successful operations supported
+by the tool results.
 """
 
-def call_model(state: MessagesState):
-    response = llm_with_tools.invoke(
-        [
-            SystemMessage(content=SYSTEM_PROMPT),
-            *state["messages"]
-        ]
-    )
+
+# NODE: Agent
+def call_model(state: MessagesState) -> dict:
+
+    response = llm_with_tools.invoke([
+        SystemMessage(content=SYSTEM_PROMPT),
+        *state["messages"]
+    ])
 
     return {"messages": [response]}
 
 
+# CONDITIONAL EDGE: Route after tool execution.
+def route_after_tools(state: MessagesState) -> str:
+
+    messages = state["messages"]
+    last_message = messages[-1]
+
+    # Validate the message type.
+    if not isinstance(last_message, ToolMessage):
+        return "agent"
+
+    # Only save_memory can finish directly.
+    if last_message.name != "save_memory":
+        return "agent"
+
+    # Allow the LLM to correct validation errors.
+    if last_message.status == "error":
+        return "agent"
+
+    # Avoid finalizing multiple tool calls prematurely.
+    if len(messages) > 1 and isinstance(
+        messages[-2], ToolMessage
+    ):
+        return "agent"
+
+    # Retrieve the most recent human message.
+    last_user = next(
+        (
+            message
+            for message in reversed(messages)
+            if isinstance(message, HumanMessage)
+        ),
+        None
+    )
+
+    if not last_user or not isinstance(last_user.content, str):
+        return "agent"
+
+    # Custom deterministic routing rule.
+    if not last_user.content.startswith("/remember "):
+        return "agent"
+
+    # Deserialize the tool result.
+    try:
+        result = json.loads(last_message.content)
+    except (TypeError, ValueError):
+        return "agent"
+
+    # Successful memory operation.
+    if isinstance(result, dict) and result.get("status") in (
+        "saved", "unchanged"
+    ):
+        return "finalize"
+
+    return "agent"
+
+
+# NODE: Deterministic response without LLM inference.
+def finalize(state: MessagesState) -> dict:
+
+    last_message = state["messages"][-1]
+
+    result = json.loads(last_message.content)
+
+    if result["status"] == "saved":
+        response = "Your preferences have been saved."
+    else:
+        response = "Your preferences were already stored."
+
+    return {
+        "messages": [
+            AIMessage(content=response)
+        ]
+    }
+
+
+# GRAPH DEFINITION
 builder = StateGraph(MessagesState)
 
+
+# Nodes
 builder.add_node("agent", call_model)
 builder.add_node("tools", ToolNode(tools))
+builder.add_node("finalize", finalize)
 
+
+# Entry point
 builder.add_edge(START, "agent")
-# What does tools_condition do?
-# Checks last AIMessage if contains tool_calls then routes to "tools" node if not then exits graph.
+
+
+# Conditional routing after LLM inference.
 builder.add_conditional_edges(
     "agent",
     tools_condition
 )
-builder.add_edge("tools", "agent")
+
+
+# Conditional routing after tool execution.
+builder.add_conditional_edges(
+    "tools",
+    route_after_tools,
+    {
+        "agent": "agent",
+        "finalize": "finalize"
+    }
+)
+
+
+# Exit point
+builder.add_edge("finalize", END)
+
 
 graph = builder.compile()
