@@ -54,6 +54,16 @@ def save_memory(
     namespace = ("eduardo",)
     key = "preferences"
 
+    # INSTEAD OF DOING BELOW...
+    # @code...:
+    # updates = {}
+    #
+    # if language is not None:
+    #     updates["language"] = language
+    #
+    # if framework is not None:
+    #     updates["framework"] = framework
+    # We use below version much better to avoid any missing attribute with v is Not None.
     updates = {
         k: v for k, v in {
             "language": language,
